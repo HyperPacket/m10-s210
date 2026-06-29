@@ -3,9 +3,16 @@
 Returns a structured `routes: [...]` list with confidence per route.
 Catches the ambiguous-question case the autograder exercises.
 """
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
-app = FastAPI(title="classifier_svc")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Mock initialization logic
+    yield
+    # Mock cleanup logic
+
+app = FastAPI(title="classifier_svc", lifespan=lifespan)
 
 
 KG_KEYWORDS = {"recipes", "cuisine", "ingredient", "chef", "find"}

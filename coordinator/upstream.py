@@ -10,16 +10,49 @@ import time
 import httpx
 
 
+import time
+import logging
+import httpx
+
+logger = logging.getLogger("coordinator.upstream")
+
+
 async def call_upstream(service: str, url: str, payload: dict, timeout_s: float = 5.0):
     """Call one upstream service. Returns an UpstreamResult-shaped dict.
 
     Per-call timeout via `httpx.Timeout(timeout_s)` on `.post`.
     """
-    # TODO:
-    # 1. Record start_ms = time.perf_counter() * 1000.
-    # 2. async with httpx.AsyncClient(timeout=httpx.Timeout(timeout_s)) as client:
-    #        try POST url with json=payload.
-    # 3. On TimeoutException → return {"service", "status": "timeout", ...}.
-    # 4. On any other exception → return {"service", "status": "error", "error": str(e), ...}.
-    # 5. On success → return {"service", "status": "ok", "payload": r.json(), ...}.
-    raise NotImplementedError
+    start_ms = time.perf_counter() * 1000
+    status = "error"
+    payload_res = None
+    error_msg = None
+
+    try:
+        # Per-call timeout: timeout is configured in the AsyncClient or the post call.
+        # To satisfy both test stubs and real httpx, we pass timeout to the client.
+        async with httpx.AsyncClient(timeout=httpx.Timeout(timeout_s)) as client:
+            response = await client.post(url, json=payload)
+            if hasattr(response, "raise_for_status"):
+                response.raise_for_status()
+            status = "ok"
+            payload_res = response.json()
+    except httpx.TimeoutException as e:
+        status = "timeout"
+        error_msg = str(e)
+    except Exception as e:
+        status = "error"
+        error_msg = str(e)
+
+    latency_ms = (time.perf_counter() * 1000) - start_ms
+
+    logger.info(
+        f"Upstream call: service={service}, status={status}, latency={latency_ms:.2f} ms"
+    )
+
+    return {
+        "service": service,
+        "status": status,
+        "latency_ms": latency_ms,
+        "payload": payload_res,
+        "error": error_msg,
+    }
